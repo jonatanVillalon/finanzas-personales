@@ -1,8 +1,30 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Mic, Square, Image as ImageIcon, User, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Send, Mic, Square, Image as ImageIcon, User, CheckCircle2, AlertCircle, Loader2, Trash2 } from 'lucide-react';
 
 // Cambiá esta URL por la de tu Webhook de producción en n8n
 const WEBHOOK_URL = import.meta.env.VITE_N8N_WEBHOOK_URL || 'https://vps-6269459-x.dattaweb.com/webhook/finanzas-app';
+
+const WELCOME_MESSAGE = {
+  id: 'welcome',
+  role: 'bot',
+  text: '¡Hola! Escribí un gasto o ingreso, mandá un audio o subí la foto de un ticket.'
+};
+
+const getStorageKey = (uid) => `finanzas_messages_${uid}`;
+
+const loadMessages = (uid) => {
+  if (!uid) return [WELCOME_MESSAGE];
+  try {
+    const saved = localStorage.getItem(getStorageKey(uid));
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Si hubiera datos corruptos, vuelve al mensaje inicial
+  }
+  return [WELCOME_MESSAGE];
+};
 
 export default function App() {
   const [userId, setUserId] = useState(() => localStorage.getItem('finanzas_user') || '');
@@ -10,13 +32,7 @@ export default function App() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'bot',
-      text: '¡Hola! Escribí un gasto o ingreso, mandá un audio o subí la foto de un ticket.'
-    }
-  ]);
+  const [messages, setMessages] = useState(() => loadMessages(localStorage.getItem('finanzas_user') || ''));
 
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
@@ -27,12 +43,28 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      localStorage.setItem(getStorageKey(userId), JSON.stringify(messages.slice(-100)));
+    } catch {
+      // Ignora error si el almacenamiento está lleno o bloqueado
+    }
+  }, [messages, userId]);
+
   const saveUser = (e) => {
     e.preventDefault();
     const clean = tempUser.trim().toLowerCase().replace(/\s+/g, '_');
     if (!clean) return;
     localStorage.setItem('finanzas_user', clean);
     setUserId(clean);
+    setMessages(loadMessages(clean));
+  };
+
+  const clearHistory = () => {
+    if (!userId) return;
+    localStorage.removeItem(getStorageKey(userId));
+    setMessages([WELCOME_MESSAGE]);
   };
 
   const sendToN8n = async (payload, userLabel) => {
@@ -157,10 +189,10 @@ export default function App() {
   // Pantalla de login simple por usuario
   if (!userId) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+      <div className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center p-4">
         <form onSubmit={saveUser} className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl">
+            <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl shrink-0">
               <User size={24} />
             </div>
             <div>
@@ -173,7 +205,7 @@ export default function App() {
             value={tempUser}
             onChange={(e) => setTempUser(e.target.value)}
             placeholder="Ej: joni, jose..."
-            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
+            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-base sm:text-sm focus:outline-none focus:border-emerald-500"
             required
           />
           <button
@@ -188,30 +220,41 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col max-w-xl mx-auto border-x border-slate-900">
+    <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 flex flex-col max-w-xl mx-auto sm:border-x border-slate-900 overflow-hidden">
       {/* Header */}
-      <header className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60 backdrop-blur sticky top-0 z-10">
-        <div>
-          <h1 className="font-semibold text-base">Finanzas Bot</h1>
-          <p className="text-xs text-emerald-400">Usuario: {userId}</p>
+      <header className="shrink-0 px-3 py-3 sm:p-4 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/80 backdrop-blur">
+        <div className="min-w-0">
+          <h1 className="font-semibold text-base truncate">Finanzas Bot</h1>
+          <p className="text-xs text-emerald-400 truncate">Usuario: {userId}</p>
         </div>
-        <button
-          onClick={() => {
-            localStorage.removeItem('finanzas_user');
-            setUserId('');
-          }}
-          className="text-xs text-slate-400 hover:text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg cursor-pointer"
-        >
-          Cambiar usuario
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={clearHistory}
+            className="p-2 text-slate-400 hover:text-red-400 border border-slate-700 rounded-lg cursor-pointer transition"
+            title="Limpiar historial"
+          >
+            <Trash2 size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              localStorage.removeItem('finanzas_user');
+              setUserId('');
+            }}
+            className="text-xs text-slate-400 hover:text-slate-200 border border-slate-700 px-2.5 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
+          >
+            Cambiar usuario
+          </button>
+        </div>
       </header>
 
       {/* Chat */}
-      <main className="flex-1 p-4 space-y-4 overflow-y-auto">
+      <main className="flex-1 min-h-0 p-3 sm:p-4 space-y-3 sm:space-y-4 overflow-y-auto overflow-x-hidden">
         {messages.map((msg) => (
           <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm space-y-2 ${
+              className={`max-w-[88%] sm:max-w-[85%] break-words rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm space-y-2 ${
                 msg.role === 'user'
                   ? 'bg-emerald-600 text-white rounded-br-sm'
                   : msg.error
@@ -221,13 +264,13 @@ export default function App() {
             >
               {msg.error && (
                 <div className="flex items-center gap-1.5 text-red-400 text-xs font-medium">
-                  <AlertCircle size={14} /> Error
+                  <AlertCircle size={14} className="shrink-0" /> Error
                 </div>
               )}
 
               {msg.movement && !msg.clarification && (
                 <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-medium">
-                  <CheckCircle2 size={14} /> Movimiento guardado
+                  <CheckCircle2 size={14} className="shrink-0" /> Movimiento guardado
                 </div>
               )}
 
@@ -248,6 +291,7 @@ export default function App() {
                   {msg.options.map((opt) => (
                     <button
                       key={opt}
+                      type="button"
                       onClick={() => handleClarificationClick(msg.pendingMovement, opt)}
                       disabled={loading}
                       className="bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer"
@@ -264,7 +308,7 @@ export default function App() {
         {loading && (
           <div className="flex justify-start">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3 text-sm text-slate-400 flex items-center gap-2">
-              <Loader2 size={16} className="animate-spin text-emerald-400" />
+              <Loader2 size={16} className="animate-spin text-emerald-400 shrink-0" />
               Procesando...
             </div>
           </div>
@@ -273,7 +317,10 @@ export default function App() {
       </main>
 
       {/* Input */}
-      <form onSubmit={handleTextSubmit} className="p-3 border-t border-slate-800 bg-slate-900/80 flex items-center gap-2 sticky bottom-0">
+      <form
+        onSubmit={handleTextSubmit}
+        className="shrink-0 p-2.5 sm:p-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-900/90 flex items-center gap-1.5 sm:gap-2"
+      >
         <input
           type="file"
           accept="image/*"
@@ -285,7 +332,7 @@ export default function App() {
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={loading}
-          className="p-2.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition cursor-pointer"
+          className="shrink-0 p-2.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition cursor-pointer"
           title="Subir foto o ticket"
         >
           <ImageIcon size={20} />
@@ -295,7 +342,7 @@ export default function App() {
           type="button"
           onClick={toggleRecording}
           disabled={loading}
-          className={`p-2.5 rounded-xl transition cursor-pointer ${
+          className={`shrink-0 p-2.5 rounded-xl transition cursor-pointer ${
             recording
               ? 'bg-red-500 text-white animate-pulse'
               : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
@@ -310,13 +357,13 @@ export default function App() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ej: 15000 en cervezas..."
-          className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
+          className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 sm:px-4 py-2.5 text-base sm:text-sm focus:outline-none focus:border-emerald-500"
         />
 
         <button
           type="submit"
           disabled={!input.trim() || loading}
-          className="p-2.5 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-slate-950 rounded-xl transition cursor-pointer"
+          className="shrink-0 p-2.5 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-slate-950 rounded-xl transition cursor-pointer"
         >
           <Send size={20} />
         </button>
