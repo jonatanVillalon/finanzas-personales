@@ -706,7 +706,9 @@ export default function App() {
       {/* COLUMNA DERECHA (HEADER + CONTENIDO + NAV MÓVIL) */}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* HEADER */}
-        <header className="shrink-0 px-3 py-2.5 sm:px-6 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/90 backdrop-blur">
+        <header
+  style={{ paddingTop: 'calc(0.625rem + env(safe-area-inset-top))' }}
+  className="shrink-0 px-3 pb-2.5 sm:px-6 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900/90 backdrop-blur">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden p-1.5 bg-emerald-500/15 text-emerald-400 rounded-lg shrink-0">
               <Wallet size={18} />
